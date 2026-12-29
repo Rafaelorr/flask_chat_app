@@ -1,3 +1,4 @@
+from functools import wraps
 from random import randint,choice
 from string import ascii_uppercase,ascii_lowercase
 import sqlite3
@@ -133,14 +134,22 @@ def create_acount():
 
     return render_template('create_acount.html')
 
+def login_verplicht(functie):
+    @wraps(functie)
+    def controleer_login(*args, **kwargs):
+        if not session.get("naam"):
+            return redirect(url_for("login"))
+        return functie(*args, **kwargs)
+
+    return controleer_login
+
 @app.route("/")
+@login_verplicht
 def redirect_route():
-    """Redirect logica om niet ingelogde gebruikers naar de login pagina te redirecten."""
-    if session is not None:
-        return redirect(url_for("home"))
-    return redirect(url_for("login"))
+    return redirect(url_for("home"))
 
 @app.route("/home", methods=["POST", "GET"])
+@login_verplicht
 def home():
     if request.method == "POST":
         naam:str = request.form.get("naam")
@@ -149,14 +158,8 @@ def home():
         join = request.form.get("join", False)
         create = request.form.get("create", False)
 
-        if naam == "":
-            try:
-                naam = session["naam"]
-            except ValueError:
-                return render_template("home.html", error="Please enter a naam.", code=code, name=naam)
-
         if not naam:
-            return render_template("home.html", error="Please enter a naam.", code=code, name=naam)
+            naam = session["naam"]
         if join is not False and not code:
             return render_template("home.html", error="Please enter a room code.", code=code, name=naam)
 
@@ -187,10 +190,11 @@ def doc():
     return render_template('doc.html')
 
 @app.route("/room")
+@login_verplicht
 def room():
     room = session.get("room")
 
-    if room is None or session.get("naam") is None or room not in rooms:
+    if room is None or room not in rooms:
         return redirect(url_for("home"))
 
     return render_template("room.html", code=room, messages=rooms[room]["messages"])
